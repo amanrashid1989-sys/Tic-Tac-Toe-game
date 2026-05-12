@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XOXO — Tic Tac Toe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  /* ============================================================
+     CSS VARIABLES & RESET
+  ============================================================ */
+  :root {
+    --bg:        #070b14;
+    --panel:     #0d1524;
+    --border:    #1a2a4a;
+    --x-color:   #00f5ff;
+    --o-color:   #ff2d78;
+    --win-color: #ffe100;
+    --text:      #c8deff;
+    --dim:       #4a6080;
+    --glow-x:    0 0 8px #00f5ff, 0 0 20px #00f5ff55;
+    --glow-o:    0 0 8px #ff2d78, 0 0 20px #ff2d7855;
+    --glow-win:  0 0 8px #ffe100, 0 0 30px #ffe10099;
+    --font-head: 'Orbitron', monospace;
+    --font-mono: 'Share Tech Mono', monospace;
+    --radius:    6px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* ── Scanline overlay ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,.18) 2px,
+      rgba(0,0,0,.18) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ── Animated grid background ── */
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,245,255,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,245,255,.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    animation: gridMove 20s linear infinite;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  @keyframes gridMove {
+    0%   { transform: translateY(0); }
+    100% { transform: translateY(40px); }
+  }
+
+  /* ============================================================
+     SCREENS
+  ============================================================ */
+  .screen {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column;
+    z-index: 10;
+    padding: 20px;
+    transition: opacity .35s, transform .35s;
+  }
+  .screen.hidden { opacity: 0; pointer-events: none; transform: scale(.96); }
+
+  /* ============================================================
+     MAIN MENU
+  ============================================================ */
+  #menu { gap: 28px; }
+
+  .logo {
+    text-align: center;
+    line-height: 1;
+  }
+  .logo-main {
+    font-family: var(--font-head);
+    font-size: clamp(2.8rem, 8vw, 5.5rem);
+    font-weight: 900;
+    letter-spacing: .08em;
+    background: linear-gradient(135deg, var(--x-color) 0%, #a78bfa 50%, var(--o-color) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 18px rgba(0,245,255,.4));
+    animation: logoFlicker 5s ease-in-out infinite;
+  }
+  .logo-sub {
+    font-family: var(--font-mono);
+    font-size: .75rem;
+    letter-spacing: .35em;
+    color: var(--dim);
+    margin-top: 6px;
+    text-transform: uppercase;
+  }
+
+  @keyframes logoFlicker {
+    0%,94%,96%,100% { opacity: 1; }
+    95% { opacity: .7; }
+  }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px 26px;
+    width: 100%;
+    max-width: 360px;
+  }
+  .card-title {
+    font-family: var(--font-head);
+    font-size: .65rem;
+    letter-spacing: .25em;
+    color: var(--dim);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+
+  /* ── Mode toggle ── */
+  .mode-toggle {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .mode-btn {
+    padding: 12px 8px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--dim);
+    font-family: var(--font-head);
+    font-size: .62rem;
+    letter-spacing: .1em;
+    cursor: pointer;
+    transition: all .2s;
+    text-align: center;
+  }
+  .mode-btn:hover { border-color: var(--x-color); color: var(--x-color); }
+  .mode-btn.active {
+    background: rgba(0,245,255,.1);
+    border-color: var(--x-color);
+    color: var(--x-color);
+    box-shadow: var(--glow-x);
+  }
+
+  /* ── Difficulty pills ── */
+  .diff-row {
+    display: flex; gap: 8px;
+  }
+  .diff-btn {
+    flex: 1;
+    padding: 10px 4px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: transparent;
+    font-family: var(--font-mono);
+    font-size: .72rem;
+    cursor: pointer;
+    transition: all .2s;
+    color: var(--dim);
+  }
+  .diff-btn[data-diff="easy"]:hover,
+  .diff-btn[data-diff="easy"].active  { border-color: #4ade80; color: #4ade80; background: rgba(74,222,128,.1); box-shadow: 0 0 8px rgba(74,222,128,.3); }
+  .diff-btn[data-diff="medium"]:hover,
+  .diff-btn[data-diff="medium"].active { border-color: #facc15; color: #facc15; background: rgba(250,204,21,.1); box-shadow: 0 0 8px rgba(250,204,21,.3); }
+  .diff-btn[data-diff="hard"]:hover,
+  .diff-btn[data-diff="hard"].active   { border-color: var(--o-color); color: var(--o-color); background: rgba(255,45,120,.1); box-shadow: var(--glow-o); }
+
+  /* ── Start button ── */
+  .start-btn {
+    width: 100%; max-width: 360px;
+    padding: 16px;
+    border-radius: var(--radius);
+    border: 1px solid var(--x-color);
+    background: rgba(0,245,255,.08);
+    color: var(--x-color);
+    font-family: var(--font-head);
+    font-size: .8rem;
+    letter-spacing: .2em;
+    cursor: pointer;
+    transition: all .25s;
+    position: relative;
+    overflow: hidden;
+  }
+  .start-btn::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(0,245,255,.15), transparent);
+    transform: translateX(-100%);
+    transition: transform .5s;
+  }
+  .start-btn:hover { box-shadow: var(--glow-x); transform: translateY(-2px); }
+  .start-btn:hover::before { transform: translateX(100%); }
+
+  /* ============================================================
+     GAME SCREEN
+  ============================================================ */
+  #game { gap: 18px; max-width: 440px; width: 100%; }
+
+  /* ── Top bar ── */
+  .top-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%;
+  }
+  .back-btn {
+    background: none; border: 1px solid var(--border); color: var(--dim);
+    font-family: var(--font-mono); font-size: .75rem; padding: 6px 12px;
+    border-radius: var(--radius); cursor: pointer; transition: all .2s;
+  }
+  .back-btn:hover { border-color: var(--x-color); color: var(--x-color); }
+
+  .diff-badge {
+    font-family: var(--font-mono); font-size: .65rem; letter-spacing: .15em;
+    padding: 4px 10px; border-radius: 20px; border: 1px solid var(--border);
+    color: var(--dim);
+  }
+  .diff-badge.easy   { border-color: #4ade80; color: #4ade80; }
+  .diff-badge.medium { border-color: #facc15; color: #facc15; }
+  .diff-badge.hard   { border-color: var(--o-color); color: var(--o-color); }
+
+  /* ── Scoreboard ── */
+  .scoreboard {
+    display: grid; grid-template-columns: 1fr auto 1fr;
+    gap: 8px; width: 100%;
+  }
+  .score-card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px 14px; text-align: center;
+    transition: all .3s;
+  }
+  .score-card.x-card { border-color: rgba(0,245,255,.3); }
+  .score-card.o-card { border-color: rgba(255,45,120,.3); }
+  .score-card.x-card.active-turn { border-color: var(--x-color); box-shadow: var(--glow-x); }
+  .score-card.o-card.active-turn { border-color: var(--o-color); box-shadow: var(--glow-o); }
+
+  .score-label {
+    font-family: var(--font-head); font-size: .55rem; letter-spacing: .2em;
+    color: var(--dim); margin-bottom: 4px;
+  }
+  .score-value {
+    font-family: var(--font-head); font-size: 1.5rem; font-weight: 700;
+  }
+  .score-card.x-card .score-value { color: var(--x-color); }
+  .score-card.o-card .score-value { color: var(--o-color); }
+
+  .draw-card {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px 14px; text-align: center;
+  }
+  .draw-label { font-size: .5rem; letter-spacing: .2em; color: var(--dim); margin-bottom: 4px; font-family: var(--font-head); }
+  .draw-value { font-family: var(--font-head); font-size: 1.1rem; color: var(--dim); }
+
+  /* ── Turn indicator ── */
+  .turn-indicator {
+    text-align: center; font-family: var(--font-head);
+    font-size: .65rem; letter-spacing: .3em; color: var(--dim);
+    height: 20px; transition: all .3s;
+  }
+  .turn-indicator.x { color: var(--x-color); }
+  .turn-indicator.o { color: var(--o-color); }
+
+  /* ── Board ── */
+  .board-wrap {
+    width: 100%; max-width: 340px;
+    aspect-ratio: 1;
+    position: relative;
+  }
+  .board {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 8px; width: 100%; height: 100%;
+    position: relative;
+  }
+  .cell {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: border-color .2s, box-shadow .2s, transform .1s;
+    font-size: clamp(2rem, 10vw, 3.2rem);
+    font-family: var(--font-head);
+    font-weight: 900;
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .cell:hover:not(.taken) {
+    border-color: rgba(0,245,255,.4);
+    box-shadow: inset 0 0 20px rgba(0,245,255,.05);
+  }
+  .cell:active:not(.taken) { transform: scale(.95); }
+  .cell.taken { cursor: default; }
+
+  .cell .mark {
+    display: block; opacity: 0; transform: scale(.3) rotate(-15deg);
+    transition: opacity .25s cubic-bezier(.34,1.56,.64,1), transform .25s cubic-bezier(.34,1.56,.64,1);
+  }
+  .cell.placed .mark { opacity: 1; transform: scale(1) rotate(0deg); }
+
+  .cell.x-cell { border-color: rgba(0,245,255,.25); }
+  .cell.x-cell .mark { color: var(--x-color); text-shadow: var(--glow-x); }
+  .cell.o-cell { border-color: rgba(255,45,120,.25); }
+  .cell.o-cell .mark { color: var(--o-color); text-shadow: var(--glow-o); }
+
+  /* Win highlight */
+  .cell.win-cell {
+    border-color: var(--win-color) !important;
+    box-shadow: var(--glow-win) !important;
+    animation: winPulse .6s ease-in-out infinite alternate;
+  }
+  @keyframes winPulse {
+    from { background: var(--panel); }
+    to   { background: rgba(255,225,0,.08); }
+  }
+
+  /* AI thinking */
+  .cell.thinking::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(circle, rgba(255,45,120,.15) 0%, transparent 70%);
+    animation: thinkPulse .8s ease-in-out infinite alternate;
+  }
+  @keyframes thinkPulse {
+    from { opacity: .3; } to { opacity: 1; }
+  }
+
+  /* ── Controls ── */
+  .controls { display: flex; gap: 10px; width: 100%; }
+  .ctrl-btn {
+    flex: 1; padding: 11px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: transparent; color: var(--dim);
+    font-family: var(--font-mono); font-size: .72rem; letter-spacing: .1em;
+    cursor: pointer; transition: all .2s;
+  }
+  .ctrl-btn:hover { border-color: var(--x-color); color: var(--x-color); }
+  .ctrl-btn.danger:hover { border-color: var(--o-color); color: var(--o-color); }
+
+  /* ============================================================
+     GAME OVER MODAL
+  ============================================================ */
+  #modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(7,11,20,.85);
+    backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 1000; padding: 20px;
+    opacity: 0; pointer-events: none;
+    transition: opacity .35s;
+  }
+  #modal-overlay.show { opacity: 1; pointer-events: all; }
+
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 36px 30px;
+    text-align: center;
+    max-width: 340px; width: 100%;
+    transform: translateY(20px) scale(.95);
+    transition: transform .35s cubic-bezier(.34,1.56,.64,1);
+    position: relative; overflow: hidden;
+  }
+  #modal-overlay.show .modal { transform: translateY(0) scale(1); }
+
+  .modal::before {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, rgba(0,245,255,.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .modal-icon {
+    font-size: 4rem; margin-bottom: 12px;
+    animation: iconBounce .5s cubic-bezier(.34,1.56,.64,1) .15s both;
+  }
+  @keyframes iconBounce {
+    from { transform: scale(0) rotate(-20deg); opacity: 0; }
+    to   { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+
+  .modal-title {
+    font-family: var(--font-head); font-size: 1.3rem; font-weight: 700;
+    letter-spacing: .1em; margin-bottom: 8px;
+  }
+  .modal-title.x { color: var(--x-color); text-shadow: var(--glow-x); }
+  .modal-title.o { color: var(--o-color); text-shadow: var(--glow-o); }
+  .modal-title.draw { color: var(--win-color); text-shadow: var(--glow-win); }
+
+  .modal-sub {
+    font-size: .8rem; color: var(--dim); margin-bottom: 28px;
+    letter-spacing: .1em;
+  }
+
+  .modal-btns { display: flex; flex-direction: column; gap: 10px; }
+  .modal-btn {
+    padding: 13px; border-radius: var(--radius);
+    border: 1px solid var(--border); background: transparent;
+    font-family: var(--font-head); font-size: .65rem; letter-spacing: .18em;
+    cursor: pointer; transition: all .2s; color: var(--text);
+  }
+  .modal-btn.primary {
+    border-color: var(--x-color); color: var(--x-color);
+    background: rgba(0,245,255,.08);
+  }
+  .modal-btn.primary:hover { box-shadow: var(--glow-x); transform: translateY(-2px); }
+  .modal-btn:hover { border-color: var(--text); }
+
+  /* ============================================================
+     PARTICLES (win celebration)
+  ============================================================ */
+  .particle {
+    position: fixed; pointer-events: none; z-index: 998;
+    border-radius: 50%;
+    animation: particleFly 1.2s ease-out forwards;
+  }
+  @keyframes particleFly {
+    0%   { transform: translate(0,0) scale(1); opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+  }
+
+  /* ============================================================
+     RESPONSIVE
+  ============================================================ */
+  @media (max-width: 400px) {
+    .scoreboard { gap: 5px; }
+    .score-card { padding: 8px 8px; }
+    .board { gap: 5px; }
+    .card { padding: 16px 14px; }
+  }
+
+  /* ── Scroll-safe for small heights ── */
+  @media (max-height: 700px) {
+    #game { gap: 12px; }
+    .modal { padding: 24px 20px; }
+    .modal-icon { font-size: 3rem; margin-bottom: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     MAIN MENU
+============================================================ -->
+<div class="screen" id="menu">
+  <div class="logo">
+    <div class="logo-main">XOXO</div>
+    <div class="logo-sub">Tic · Tac · Toe</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">▸ Game Mode</div>
+    <div class="mode-toggle">
+      <button class="mode-btn active" data-mode="single">⚡ vs AI</button>
+      <button class="mode-btn"       data-mode="multi">👥 2 Player</button>
+    </div>
+  </div>
+
+  <div class="card" id="diff-card">
+    <div class="card-title">▸ AI Difficulty</div>
+    <div class="diff-row">
+      <button class="diff-btn" data-diff="easy">Easy</button>
+      <button class="diff-btn active" data-diff="medium">Medium</button>
+      <button class="diff-btn" data-diff="hard">Hard</button>
+    </div>
+  </div>
+
+  <button class="start-btn" id="start-btn">▶ START GAME</button>
+</div>
+
+<!-- ============================================================
+     GAME SCREEN
+============================================================ -->
+<div class="screen hidden" id="game">
+
+  <div class="top-bar">
+    <button class="back-btn" id="back-btn">◀ MENU</button>
+    <div class="diff-badge" id="diff-badge"></div>
+  </div>
+
+  <!-- Scoreboard -->
+  <div class="scoreboard">
+    <div class="score-card x-card" id="x-card">
+      <div class="score-label" id="x-label">PLAYER X</div>
+      <div class="score-value" id="x-score">0</div>
+    </div>
+    <div class="draw-card">
+      <div class="draw-label">DRAW</div>
+      <div class="draw-value" id="draw-score">0</div>
+    </div>
+    <div class="score-card o-card" id="o-card">
+      <div class="score-label" id="o-label">PLAYER O</div>
+      <div class="score-value" id="o-score">0</div>
+    </div>
+  </div>
+
+  <!-- Turn indicator -->
+  <div class="turn-indicator x" id="turn-indicator">PLAYER X'S TURN</div>
+
+  <!-- Board -->
+  <div class="board-wrap">
+    <div class="board" id="board">
+      <!-- 9 cells injected by JS -->
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="ctrl-btn" id="restart-btn">↺ RESTART</button>
+    <button class="ctrl-btn danger" id="reset-score-btn">⊘ RESET SCORE</button>
+  </div>
+
+</div>
+
+<!-- ============================================================
+     GAME OVER MODAL
+============================================================ -->
+<div id="modal-overlay">
+  <div class="modal">
+    <div class="modal-icon" id="modal-icon">🏆</div>
+    <div class="modal-title" id="modal-title">PLAYER X WINS</div>
+    <div class="modal-sub"   id="modal-sub">Congratulations!</div>
+    <div class="modal-btns">
+      <button class="modal-btn primary" id="modal-again">▶ PLAY AGAIN</button>
+      <button class="modal-btn"         id="modal-menu">← MAIN MENU</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     JAVASCRIPT
+============================================================ -->
+<script>
+'use strict';
+
+/* ──────────────────────────────────────────────
+   STATE
+────────────────────────────────────────────── */
+const state = {
+  mode: 'single',          // 'single' | 'multi'
+  diff: 'medium',          // 'easy' | 'medium' | 'hard'
+  board: Array(9).fill(''),
+  current: 'X',            // whose turn
+  gameOver: false,
+  aiThinking: false,
+  scores: { X: 0, O: 0, draw: 0 },
+  winCells: [],
+};
+
+/* ──────────────────────────────────────────────
+   WIN CONDITIONS
+────────────────────────────────────────────── */
+const WIN_LINES = [
+  [0,1,2],[3,4,5],[6,7,8],  // rows
+  [0,3,6],[1,4,7],[2,5,8],  // cols
+  [0,4,8],[2,4,6]           // diags
+];
+
+function checkWinner(b) {
+  for (const [a,c,d] of WIN_LINES) {
+    if (b[a] && b[a] === b[c] && b[a] === b[d])
+      return { winner: b[a], line: [a,c,d] };
+  }
+  if (b.every(c => c)) return { winner: 'draw', line: [] };
+  return null;
+}
+
+/* ──────────────────────────────────────────────
+   MINIMAX (hard AI)
+────────────────────────────────────────────── */
+function minimax(b, isMax, alpha, beta, depth) {
+  const res = checkWinner(b);
+  if (res) {
+    if (res.winner === 'O') return 10 - depth;
+    if (res.winner === 'X') return depth - 10;
+    return 0;
+  }
+  let best = isMax ? -Infinity : Infinity;
+  for (let i = 0; i < 9; i++) {
+    if (!b[i]) {
+      b[i] = isMax ? 'O' : 'X';
+      const score = minimax(b, !isMax, alpha, beta, depth + 1);
+      b[i] = '';
+      if (isMax) { best = Math.max(best, score); alpha = Math.max(alpha, best); }
+      else        { best = Math.min(best, score); beta  = Math.min(beta,  best); }
+      if (beta <= alpha) break;
+    }
+  }
+  return best;
+}
+
+function bestMoveHard(b) {
+  let best = -Infinity, move = -1;
+  for (let i = 0; i < 9; i++) {
+    if (!b[i]) {
+      b[i] = 'O';
+      const s = minimax(b, false, -Infinity, Infinity, 0);
+      b[i] = '';
+      if (s > best) { best = s; move = i; }
+    }
+  }
+  return move;
+}
+
+function bestMoveMedium(b) {
+  // Win if possible
+  for (const [a,c,d] of WIN_LINES) {
+    if (b[a]==='O' && b[c]==='O' && !b[d]) return d;
+    if (b[a]==='O' && !b[c] && b[d]==='O') return c;
+    if (!b[a] && b[c]==='O' && b[d]==='O') return a;
+  }
+  // Block X win
+  for (const [a,c,d] of WIN_LINES) {
+    if (b[a]==='X' && b[c]==='X' && !b[d]) return d;
+    if (b[a]==='X' && !b[c] && b[d]==='X') return c;
+    if (!b[a] && b[c]==='X' && b[d]==='X') return a;
+  }
+  // 50% chance play smart, else random
+  if (Math.random() < .5) {
+    if (!b[4]) return 4;
+    const corners = [0,2,6,8].filter(i => !b[i]);
+    if (corners.length) return corners[Math.floor(Math.random()*corners.length)];
+  }
+  return randomMove(b);
+}
+
+function randomMove(b) {
+  const empty = b.map((v,i)=>v?null:i).filter(v=>v!==null);
+  return empty[Math.floor(Math.random()*empty.length)];
+}
+
+function getAIMove() {
+  const b = [...state.board];
+  if (state.diff === 'easy')   return randomMove(b);
+  if (state.diff === 'medium') return bestMoveMedium(b);
+  return bestMoveHard(b);
+}
+
+/* ──────────────────────────────────────────────
+   DOM REFERENCES
+────────────────────────────────────────────── */
+const $ = id => document.getElementById(id);
+const menuScreen  = $('menu');
+const gameScreen  = $('game');
+const boardEl     = $('board');
+const turnEl      = $('turn-indicator');
+const xScoreEl    = $('x-score');
+const oScoreEl    = $('o-score');
+const drawScoreEl = $('draw-score');
+const xCard       = $('x-card');
+const oCard       = $('o-card');
+const xLabel      = $('x-label');
+const oLabel      = $('o-label');
+const diffBadge   = $('diff-badge');
+const modalOverlay= $('modal-overlay');
+const modalIcon   = $('modal-icon');
+const modalTitle  = $('modal-title');
+const modalSub    = $('modal-sub');
+
+/* ──────────────────────────────────────────────
+   BUILD BOARD
+────────────────────────────────────────────── */
+function buildBoard() {
+  boardEl.innerHTML = '';
+  for (let i = 0; i < 9; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.dataset.idx = i;
+    cell.innerHTML = `<span class="mark"></span>`;
+    cell.addEventListener('click', () => onCellClick(i));
+    boardEl.appendChild(cell);
+  }
+}
+
+function renderBoard() {
+  const cells = boardEl.querySelectorAll('.cell');
+  cells.forEach((cell, i) => {
+    const v = state.board[i];
+    // Reset classes (keep win-cell if applicable)
+    cell.className = 'cell' + (v ? ' taken ' + (v==='X'?'x-cell':'o-cell') : '');
+    if (state.winCells.includes(i)) cell.classList.add('win-cell');
+    const mark = cell.querySelector('.mark');
+    mark.textContent = v;
+    // Trigger animation
+    if (v) requestAnimationFrame(() => cell.classList.add('placed'));
+  });
+}
+
+/* ──────────────────────────────────────────────
+   TURN INDICATOR
+────────────────────────────────────────────── */
+function updateTurnUI() {
+  if (state.gameOver) { turnEl.textContent = ''; return; }
+  const isX = state.current === 'X';
+  const name = state.mode === 'single'
+    ? (isX ? 'YOUR' : 'AI\'S')
+    : (isX ? 'PLAYER X\'S' : 'PLAYER O\'S');
+  turnEl.textContent = `${name} TURN`;
+  turnEl.className = 'turn-indicator ' + (isX ? 'x' : 'o');
+  xCard.classList.toggle('active-turn',  isX);
+  oCard.classList.toggle('active-turn', !isX);
+}
+
+function updateScoreUI() {
+  xScoreEl.textContent    = state.scores.X;
+  oScoreEl.textContent    = state.scores.O;
+  drawScoreEl.textContent = state.scores.draw;
+}
+
+/* ──────────────────────────────────────────────
+   CELL CLICK
+────────────────────────────────────────────── */
+function onCellClick(idx) {
+  if (state.gameOver || state.aiThinking) return;
+  if (state.board[idx]) return;
+  // In single player mode, only X can click (human is always X)
+  if (state.mode === 'single' && state.current !== 'X') return;
+
+  placeMove(idx, state.current);
+}
+
+function placeMove(idx, player) {
+  state.board[idx] = player;
+  renderBoard();
+
+  const result = checkWinner(state.board);
+  if (result) {
+    endGame(result);
+    return;
+  }
+
+  state.current = player === 'X' ? 'O' : 'X';
+  updateTurnUI();
+
+  // If single player and AI's turn
+  if (state.mode === 'single' && state.current === 'O') {
+    triggerAI();
+  }
+}
+
+/* ──────────────────────────────────────────────
+   AI TURN
+────────────────────────────────────────────── */
+function triggerAI() {
+  state.aiThinking = true;
+  updateTurnUI();
+
+  // Show thinking animation on a random empty cell briefly
+  const thinkDelay = state.diff === 'easy' ? 350 : state.diff === 'medium' ? 500 : 700;
+  const emptyCells = boardEl.querySelectorAll('.cell:not(.taken)');
+  let thinkCell = null;
+  if (emptyCells.length) {
+    thinkCell = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+    thinkCell.classList.add('thinking');
+  }
+
+  setTimeout(() => {
+    if (thinkCell) thinkCell.classList.remove('thinking');
+    state.aiThinking = false;
+    const move = getAIMove();
+    if (move !== -1) placeMove(move, 'O');
+  }, thinkDelay);
+}
+
+/* ──────────────────────────────────────────────
+   GAME OVER
+────────────────────────────────────────────── */
+function endGame(result) {
+  state.gameOver = true;
+  state.winCells = result.line || [];
+  renderBoard();
+  updateTurnUI();
+
+  if (result.winner !== 'draw') {
+    state.scores[result.winner]++;
+  } else {
+    state.scores.draw++;
+  }
+  updateScoreUI();
+
+  // Delay modal slightly for drama
+  setTimeout(() => showModal(result), 600);
+  if (result.winner !== 'draw') spawnParticles();
+}
+
+function showModal(result) {
+  const isDraw = result.winner === 'draw';
+  const isX    = result.winner === 'X';
+
+  modalIcon.textContent = isDraw ? '🤝' : '🏆';
+  modalTitle.className  = 'modal-title ' + (isDraw ? 'draw' : result.winner.toLowerCase());
+
+  if (isDraw) {
+    modalTitle.textContent = 'IT\'S A DRAW!';
+    modalSub.textContent   = 'Great game — nobody wins this round.';
+  } else if (state.mode === 'single') {
+    if (isX) {
+      modalTitle.textContent = 'YOU WIN!';
+      modalSub.textContent   = 'You outsmarted the AI — well played!';
+      modalIcon.textContent  = '🎉';
+    } else {
+      modalTitle.textContent = 'AI WINS!';
+      modalSub.textContent   = 'Better luck next time.';
+      modalIcon.textContent  = '🤖';
+    }
+  } else {
+    modalTitle.textContent = `PLAYER ${result.winner} WINS!`;
+    modalSub.textContent   = 'Congratulations!';
+  }
+
+  modalOverlay.classList.add('show');
+}
+
+/* ──────────────────────────────────────────────
+   PARTICLES
+────────────────────────────────────────────── */
+function spawnParticles() {
+  const colors = ['#00f5ff','#ff2d78','#ffe100','#a78bfa','#4ade80'];
+  const cx = window.innerWidth  / 2;
+  const cy = window.innerHeight / 2;
+
+  for (let i = 0; i < 40; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const size = 4 + Math.random() * 8;
+    const angle = Math.random() * Math.PI * 2;
+    const dist  = 120 + Math.random() * 220;
+    p.style.cssText = `
+      width:${size}px; height:${size}px;
+      left:${cx}px; top:${cy}px;
+      background:${colors[Math.floor(Math.random()*colors.length)]};
+      --dx:${Math.cos(angle)*dist}px;
+      --dy:${Math.sin(angle)*dist}px;
+      animation-delay:${Math.random()*200}ms;
+      animation-duration:${900+Math.random()*500}ms;
+    `;
+    document.body.appendChild(p);
+    p.addEventListener('animationend', () => p.remove());
+  }
+}
+
+/* ──────────────────────────────────────────────
+   RESTART / RESET
+────────────────────────────────────────────── */
+function restartGame() {
+  state.board    = Array(9).fill('');
+  state.current  = 'X';
+  state.gameOver = false;
+  state.aiThinking = false;
+  state.winCells = [];
+  modalOverlay.classList.remove('show');
+  buildBoard();
+  renderBoard();
+  updateTurnUI();
+}
+
+function resetScore() {
+  state.scores = { X: 0, O: 0, draw: 0 };
+  updateScoreUI();
+}
+
+/* ──────────────────────────────────────────────
+   NAVIGATION
+────────────────────────────────────────────── */
+function goToGame() {
+  const isMulti = state.mode === 'multi';
+  // Labels
+  xLabel.textContent = isMulti ? 'PLAYER X' : 'YOU (X)';
+  oLabel.textContent = isMulti ? 'PLAYER O' : 'AI (O)';
+
+  // Diff badge
+  diffBadge.textContent = isMulti ? '2 PLAYER' : state.diff.toUpperCase();
+  diffBadge.className = 'diff-badge ' + (isMulti ? '' : state.diff);
+
+  menuScreen.classList.add('hidden');
+  gameScreen.classList.remove('hidden');
+  resetScore();
+  restartGame();
+}
+
+function goToMenu() {
+  gameScreen.classList.add('hidden');
+  menuScreen.classList.remove('hidden');
+  modalOverlay.classList.remove('show');
+}
+
+/* ──────────────────────────────────────────────
+   MENU EVENT LISTENERS
+────────────────────────────────────────────── */
+// Mode buttons
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.mode = btn.dataset.mode;
+    $('diff-card').style.display = state.mode === 'multi' ? 'none' : '';
+  });
+});
+
+// Difficulty buttons
+document.querySelectorAll('.diff-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.diff = btn.dataset.diff;
+  });
+});
+
+$('start-btn').addEventListener('click', goToGame);
+$('back-btn').addEventListener('click', goToMenu);
+$('restart-btn').addEventListener('click', restartGame);
+$('reset-score-btn').addEventListener('click', resetScore);
+$('modal-again').addEventListener('click', restartGame);
+$('modal-menu').addEventListener('click', goToMenu);
+
+/* ──────────────────────────────────────────────
+   INIT
+────────────────────────────────────────────── */
+buildBoard();
+</script>
+</body>
+</html>
